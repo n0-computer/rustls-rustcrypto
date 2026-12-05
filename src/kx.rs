@@ -35,11 +35,12 @@ impl crypto::ActiveKeyExchange for X25519KeyExchange {
         let peer_array: [u8; 32] = peer
             .try_into()
             .map_err(|_| rustls::Error::from(rustls::PeerMisbehaved::InvalidKeyShare))?;
-        Ok(self
-            .priv_key
-            .diffie_hellman(&peer_array.into())
-            .as_ref()
-            .into())
+        let shared = self.priv_key.diffie_hellman(&peer_array.into());
+        // RFC 8446 7.4.2: an all-zero X25519 output must be rejected.
+        if !shared.was_contributory() {
+            return Err(rustls::PeerMisbehaved::InvalidKeyShare.into());
+        }
+        Ok(shared.as_ref().into())
     }
 
     fn pub_key(&self) -> &[u8] {
