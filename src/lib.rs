@@ -276,3 +276,6 @@ mod misc;
 pub mod quic;
 pub mod sign;
 mod verify;
+
+#[cfg(feature = "ml-kem")]
+pub use kx::X25519MLKEM768;

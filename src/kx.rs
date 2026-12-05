@@ -9,6 +9,11 @@ use getrandom::rand_core::UnwrapErr;
 use paste::paste;
 use rustls::crypto;
 
+#[cfg(feature = "ml-kem")]
+mod hybrid;
+#[cfg(feature = "ml-kem")]
+pub use hybrid::X25519MLKEM768;
+
 #[derive(Debug)]
 pub struct X25519;
 
@@ -116,6 +121,8 @@ impl_kx! {SecP256R1, rustls::NamedGroup::secp256r1, p256::ecdh::EphemeralSecret,
 impl_kx! {SecP384R1, rustls::NamedGroup::secp384r1, p384::ecdh::EphemeralSecret, p384::PublicKey}
 
 pub const ALL_KX_GROUPS: &[&dyn SupportedKxGroup] = &[
+    #[cfg(feature = "ml-kem")]
+    X25519MLKEM768,
     &X25519,
     #[cfg(feature = "p256")]
     &SecP256R1,

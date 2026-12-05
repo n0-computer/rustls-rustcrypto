@@ -66,6 +66,9 @@ jobs:
       - env:
           RUSTFLAGS: --cfg getrandom_backend="unsupported"
         run: cargo build --no-default-features --features tls12,alloc --release --target ${{ matrix.target }}
+      - env:
+          RUSTFLAGS: --cfg getrandom_backend="unsupported"
+        run: cargo build --no-default-features --features tls12,alloc,ml-kem --release --target ${{ matrix.target }}
 
   test:
     strategy:
@@ -81,6 +84,7 @@ jobs:
         with:
           toolchain: ${{ matrix.toolchain }}
       - run: cargo test --features tls12
+      - run: cargo test --features tls12,ml-kem
       - name: Test no_std with alloc
         run: cargo test --no-default-features --features tls12,alloc
 
