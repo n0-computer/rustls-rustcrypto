@@ -43,12 +43,11 @@ use alloc::{sync::Arc, vec::Vec};
 use pki_types::PrivateKeyDer;
 use rustls::crypto::{
     CryptoProvider, GetRandomFailed, KeyProvider, SecureRandom, SupportedKxGroup,
-    WebPkiSupportedAlgorithms,
 };
 use rustls::sign::SigningKey;
-use rustls::{Error, SignatureScheme, SupportedCipherSuite};
+use rustls::{Error, SupportedCipherSuite};
 
-use self::verify as webpki_algs;
+use crate::verify::SUPPORTED_SIG_ALGS;
 
 /// A `CryptoProvider` backed by the RustCrypto crates.
 pub fn default_provider() -> CryptoProvider {
@@ -153,103 +152,6 @@ pub mod cipher_suite {
     };
 }
 
-/// A `WebPkiSupportedAlgorithms` value that reflects webpki's capabilities when
-/// compiled against rustcrypto.
-static SUPPORTED_SIG_ALGS: WebPkiSupportedAlgorithms = WebPkiSupportedAlgorithms {
-    all: &[
-        webpki_algs::ECDSA_P256_SHA256,
-        webpki_algs::ECDSA_P256_SHA384,
-        webpki_algs::ECDSA_P256_SHA512,
-        webpki_algs::ECDSA_P384_SHA256,
-        webpki_algs::ECDSA_P384_SHA384,
-        webpki_algs::ECDSA_P384_SHA512,
-        webpki_algs::ECDSA_P521_SHA256,
-        webpki_algs::ECDSA_P521_SHA384,
-        webpki_algs::ECDSA_P521_SHA512,
-        webpki_algs::ED25519,
-        webpki_algs::RSA_PSS_2048_8192_SHA256_LEGACY_KEY,
-        webpki_algs::RSA_PSS_2048_8192_SHA384_LEGACY_KEY,
-        webpki_algs::RSA_PSS_2048_8192_SHA512_LEGACY_KEY,
-        webpki_algs::RSA_PKCS1_2048_8192_SHA256,
-        webpki_algs::RSA_PKCS1_2048_8192_SHA384,
-        webpki_algs::RSA_PKCS1_2048_8192_SHA512,
-        webpki_algs::RSA_PKCS1_2048_8192_SHA256_ABSENT_PARAMS,
-        webpki_algs::RSA_PKCS1_2048_8192_SHA384_ABSENT_PARAMS,
-        webpki_algs::RSA_PKCS1_2048_8192_SHA512_ABSENT_PARAMS,
-        #[cfg(feature = "ml-dsa")]
-        webpki_algs::ML_DSA_44,
-        #[cfg(feature = "ml-dsa")]
-        webpki_algs::ML_DSA_65,
-        #[cfg(feature = "ml-dsa")]
-        webpki_algs::ML_DSA_87,
-        #[cfg(feature = "ml-dsa")]
-        webpki_algs::MLDSA65_ED25519_SHA512,
-    ],
-    mapping: &[
-        // Note: for TLS1.2 the curve is not fixed by SignatureScheme. For TLS1.3 it is.
-        (
-            SignatureScheme::ECDSA_NISTP384_SHA384,
-            &[
-                webpki_algs::ECDSA_P384_SHA384,
-                webpki_algs::ECDSA_P256_SHA384,
-                webpki_algs::ECDSA_P521_SHA384,
-            ],
-        ),
-        (
-            SignatureScheme::ECDSA_NISTP256_SHA256,
-            &[
-                webpki_algs::ECDSA_P256_SHA256,
-                webpki_algs::ECDSA_P384_SHA256,
-                webpki_algs::ECDSA_P521_SHA256,
-            ],
-        ),
-        (
-            SignatureScheme::ECDSA_NISTP521_SHA512,
-            &[
-                webpki_algs::ECDSA_P521_SHA512,
-                webpki_algs::ECDSA_P384_SHA512,
-                webpki_algs::ECDSA_P256_SHA512,
-            ],
-        ),
-        (SignatureScheme::ED25519, &[webpki_algs::ED25519]),
-        (
-            SignatureScheme::RSA_PSS_SHA512,
-            &[webpki_algs::RSA_PSS_2048_8192_SHA512_LEGACY_KEY],
-        ),
-        (
-            SignatureScheme::RSA_PSS_SHA384,
-            &[webpki_algs::RSA_PSS_2048_8192_SHA384_LEGACY_KEY],
-        ),
-        (
-            SignatureScheme::RSA_PSS_SHA256,
-            &[webpki_algs::RSA_PSS_2048_8192_SHA256_LEGACY_KEY],
-        ),
-        (
-            SignatureScheme::RSA_PKCS1_SHA512,
-            &[webpki_algs::RSA_PKCS1_2048_8192_SHA512],
-        ),
-        (
-            SignatureScheme::RSA_PKCS1_SHA384,
-            &[webpki_algs::RSA_PKCS1_2048_8192_SHA384],
-        ),
-        (
-            SignatureScheme::RSA_PKCS1_SHA256,
-            &[webpki_algs::RSA_PKCS1_2048_8192_SHA256],
-        ),
-        #[cfg(feature = "ml-dsa")]
-        (SignatureScheme::ML_DSA_44, &[webpki_algs::ML_DSA_44]),
-        #[cfg(feature = "ml-dsa")]
-        (SignatureScheme::ML_DSA_65, &[webpki_algs::ML_DSA_65]),
-        #[cfg(feature = "ml-dsa")]
-        (SignatureScheme::ML_DSA_87, &[webpki_algs::ML_DSA_87]),
-        #[cfg(feature = "ml-dsa")]
-        (
-            composite::MLDSA65_ED25519_SHA512,
-            &[webpki_algs::MLDSA65_ED25519_SHA512],
-        ),
-    ],
-};
-
 /// All defined key exchange groups supported by rustcrypto appear in this module.
 ///
 /// [`ALL_KX_GROUPS`] is provided as an array of all of these values.
@@ -300,7 +202,8 @@ pub mod sign;
 #[cfg(feature = "tls12")]
 pub(crate) mod tls12;
 pub(crate) mod tls13;
-mod verify;
+/// The signature verification algorithms rustls-webpki has for aws-lc-rs.
+pub mod verify;
 
 /// Are we in FIPS mode?
 // The RustCrypto crates have no FIPS mode.
