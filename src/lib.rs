@@ -293,3 +293,9 @@ pub mod sign;
 pub(crate) mod tls12;
 pub(crate) mod tls13;
 mod verify;
+
+/// Are we in FIPS mode?
+// The RustCrypto crates have no FIPS mode.
+pub(crate) fn fips() -> bool {
+    false
+}
