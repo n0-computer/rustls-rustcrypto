@@ -1,0 +1,22 @@
+# Wycheproof vectors
+
+Copied unchanged from <https://github.com/C2SP/wycheproof>, directory `testvectors_v1`, at commit
+`90e36738d5898fa2e0cdaaa1ec83e774789c42d6`. SHA-256 of each file:
+
+```
+7992c793446c4fe4668fee9f6caa146159175f6e2674374927dc0b3a72b559b1  ecdsa_secp256r1_sha256_test.json
+cefd9794af0f611620220e5d8cdd2b6daeb7de3452e731016fadb1a293929401  ecdsa_secp256r1_sha512_test.json
+a8488a4da1f8c5bf20ba5cb0c490cc164f9cb09e3da9939229b4fea05ac5def6  ecdsa_secp384r1_sha256_test.json
+3d6f7a0d5cf8a605d10da55e4e5c25faf5ab7e3922d298b3facf0e90888eb6dc  ecdsa_secp384r1_sha384_test.json
+f7c48a533bdf6c30af1988b27e1dc8bd39ad295ca0838b333c602ebc42c8af05  ecdsa_secp384r1_sha512_test.json
+23f2a350be743907c5e32781e1219724c7703edc2a600b511725e9e6ed3bf917  ecdsa_secp521r1_sha512_test.json
+```
+
+The three HPKE files are from the same directory at commit
+`d5f724a21e449bbf8f142e032a6bf86884f2851c`, the commit rustls vendors them at:
+
+```
+191cac36573d996fb792298a0368e4272dd4d761dcf628593ec129b553a48a58  hpke_x25519_decrypt_test.json
+c77686bef493473500b8080dd1408260a4de63ea71dff5007576e439e8437d59  hpke_x25519_encap_test.json
+9149b05ef21c2639dbe61e25d545b0c614d300bc1b0cbc0c95ad1a6237c21caf  hpke_x25519_sequence_test.json
+```

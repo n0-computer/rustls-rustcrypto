@@ -38,232 +38,187 @@ compile_error!("Rustls currently does not support alloc-less environments");
 extern crate alloc;
 
 #[cfg(feature = "alloc")]
-use alloc::sync::Arc;
+use alloc::{sync::Arc, vec::Vec};
 
+use pki_types::PrivateKeyDer;
 use rustls::crypto::{
-    CipherSuiteCommon, CryptoProvider, GetRandomFailed, KeyProvider, SecureRandom,
+    CryptoProvider, GetRandomFailed, KeyProvider, SecureRandom, SupportedKxGroup,
 };
-use rustls::{CipherSuite, SupportedCipherSuite, Tls13CipherSuite};
+use rustls::sign::SigningKey;
+use rustls::{Error, SupportedCipherSuite};
+use zeroize::Zeroizing;
 
-#[cfg(feature = "tls12")]
-use rustls::SignatureScheme;
+use crate::verify::SUPPORTED_SIG_ALGS;
+
+/// A `CryptoProvider` backed by the RustCrypto crates.
+pub fn default_provider() -> CryptoProvider {
+    CryptoProvider {
+        cipher_suites: DEFAULT_CIPHER_SUITES.to_vec(),
+        kx_groups: default_kx_groups(),
+        signature_verification_algorithms: SUPPORTED_SIG_ALGS,
+        secure_random: &RustCrypto,
+        key_provider: &RustCrypto,
+    }
+}
+
+fn default_kx_groups() -> Vec<&'static dyn SupportedKxGroup> {
+    DEFAULT_KX_GROUPS.to_vec()
+}
 
 #[derive(Debug)]
-pub struct Provider;
+struct RustCrypto;
 
-pub fn provider() -> CryptoProvider {
-    CryptoProvider {
-        cipher_suites: ALL_CIPHER_SUITES.to_vec(),
-        kx_groups: kx::ALL_KX_GROUPS.to_vec(),
-        signature_verification_algorithms: verify::ALGORITHMS,
-        secure_random: &Provider,
-        key_provider: &Provider,
-    }
-}
-
-impl SecureRandom for Provider {
-    fn fill(&self, bytes: &mut [u8]) -> Result<(), GetRandomFailed> {
+impl SecureRandom for RustCrypto {
+    fn fill(&self, buf: &mut [u8]) -> Result<(), GetRandomFailed> {
         use getrandom::rand_core::TryRng;
-        let mut rng = getrandom::SysRng;
-        rng.try_fill_bytes(bytes).map_err(|_| GetRandomFailed)
+
+        getrandom::SysRng
+            .try_fill_bytes(buf)
+            .map_err(|_| GetRandomFailed)
+    }
+
+    fn fips(&self) -> bool {
+        fips()
     }
 }
 
-impl KeyProvider for Provider {
+impl KeyProvider for RustCrypto {
     fn load_private_key(
         &self,
-        key_der: pki_types::PrivateKeyDer<'static>,
-    ) -> Result<Arc<dyn rustls::sign::SigningKey>, rustls::Error> {
-        sign::any_supported_type(&key_der)
+        key_der: PrivateKeyDer<'static>,
+    ) -> Result<Arc<dyn SigningKey>, Error> {
+        sign::any_supported_type(&Zeroizing::new(key_der))
+    }
+
+    fn fips(&self) -> bool {
+        fips()
     }
 }
 
-#[cfg(feature = "tls12")]
-const TLS12_ECDSA_SCHEMES: [SignatureScheme; 4] = [
-    SignatureScheme::ECDSA_NISTP256_SHA256,
-    SignatureScheme::ECDSA_NISTP384_SHA384,
-    SignatureScheme::ECDSA_NISTP521_SHA512,
-    SignatureScheme::ED25519,
+/// The cipher suite configuration that an application should use by default.
+///
+/// This will be [`ALL_CIPHER_SUITES`] sans any supported cipher suites that
+/// shouldn't be enabled by most applications.
+pub static DEFAULT_CIPHER_SUITES: &[SupportedCipherSuite] = &[
+    // TLS1.3 suites
+    tls13::TLS13_AES_256_GCM_SHA384,
+    tls13::TLS13_AES_128_GCM_SHA256,
+    tls13::TLS13_CHACHA20_POLY1305_SHA256,
+    // TLS1.2 suites
+    #[cfg(feature = "tls12")]
+    tls12::TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+    #[cfg(feature = "tls12")]
+    tls12::TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+    #[cfg(feature = "tls12")]
+    tls12::TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
+    #[cfg(feature = "tls12")]
+    tls12::TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+    #[cfg(feature = "tls12")]
+    tls12::TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+    #[cfg(feature = "tls12")]
+    tls12::TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
 ];
 
-#[cfg(feature = "tls12")]
-const TLS12_RSA_SCHEMES: [SignatureScheme; 6] = [
-    SignatureScheme::RSA_PKCS1_SHA256,
-    SignatureScheme::RSA_PKCS1_SHA384,
-    SignatureScheme::RSA_PKCS1_SHA512,
-    SignatureScheme::RSA_PSS_SHA256,
-    SignatureScheme::RSA_PSS_SHA384,
-    SignatureScheme::RSA_PSS_SHA512,
+/// A list of all the cipher suites supported by the rustls rustcrypto provider.
+pub static ALL_CIPHER_SUITES: &[SupportedCipherSuite] = &[
+    // TLS1.3 suites
+    tls13::TLS13_AES_256_GCM_SHA384,
+    tls13::TLS13_AES_128_GCM_SHA256,
+    tls13::TLS13_CHACHA20_POLY1305_SHA256,
+    // TLS1.2 suites
+    #[cfg(feature = "tls12")]
+    tls12::TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+    #[cfg(feature = "tls12")]
+    tls12::TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+    #[cfg(feature = "tls12")]
+    tls12::TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
+    #[cfg(feature = "tls12")]
+    tls12::TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+    #[cfg(feature = "tls12")]
+    tls12::TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+    #[cfg(feature = "tls12")]
+    tls12::TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
 ];
 
-#[cfg(feature = "tls12")]
-pub const TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256: SupportedCipherSuite =
-    SupportedCipherSuite::Tls12(&rustls::Tls12CipherSuite {
-        common: CipherSuiteCommon {
-            suite: CipherSuite::TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
-            hash_provider: hash::SHA256,
-            confidentiality_limit: u64::MAX,
-        },
-        kx: rustls::crypto::KeyExchangeAlgorithm::ECDHE,
-        sign: &TLS12_ECDSA_SCHEMES,
-        aead_alg: &aead::gcm::Tls12Aes128Gcm,
-        prf_provider: &rustls::crypto::tls12::PrfUsingHmac(hmac::SHA256),
-    });
+/// All defined cipher suites supported by rustcrypto appear in this module.
+pub mod cipher_suite {
+    #[cfg(feature = "tls12")]
+    pub use super::tls12::{
+        TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+        TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+        TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
+    };
+    pub use super::tls13::{
+        TLS13_AES_128_GCM_SHA256, TLS13_AES_256_GCM_SHA384, TLS13_CHACHA20_POLY1305_SHA256,
+    };
+}
 
-#[cfg(feature = "tls12")]
-pub const TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384: SupportedCipherSuite =
-    SupportedCipherSuite::Tls12(&rustls::Tls12CipherSuite {
-        common: CipherSuiteCommon {
-            suite: CipherSuite::TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
-            hash_provider: hash::SHA384,
-            confidentiality_limit: u64::MAX,
-        },
-        kx: rustls::crypto::KeyExchangeAlgorithm::ECDHE,
-        sign: &TLS12_ECDSA_SCHEMES,
-        prf_provider: &rustls::crypto::tls12::PrfUsingHmac(hmac::SHA384),
-        aead_alg: &aead::gcm::Tls12Aes256Gcm,
-    });
+/// All defined key exchange groups supported by rustcrypto appear in this module.
+///
+/// [`ALL_KX_GROUPS`] is provided as an array of all of these values.
+/// [`DEFAULT_KX_GROUPS`] is provided as an array of this provider's defaults.
+pub mod kx_group {
+    pub use super::kx::{SECP256R1, SECP384R1, X25519};
+    #[cfg(feature = "ml-kem")]
+    pub use super::pq::{MLKEM768, MLKEM1024, SECP256R1MLKEM768, X25519MLKEM768};
+}
 
-#[cfg(feature = "tls12")]
-pub const TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256: SupportedCipherSuite =
-    SupportedCipherSuite::Tls12(&rustls::Tls12CipherSuite {
-        common: CipherSuiteCommon {
-            suite: CipherSuite::TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
-            hash_provider: hash::SHA256,
-            confidentiality_limit: u64::MAX,
-        },
-        prf_provider: &rustls::crypto::tls12::PrfUsingHmac(hmac::SHA256),
-        kx: rustls::crypto::KeyExchangeAlgorithm::ECDHE,
-        sign: &TLS12_ECDSA_SCHEMES,
-        aead_alg: &aead::chacha20::Chacha20Poly1305,
-    });
-
-#[cfg(feature = "tls12")]
-const TLS_ECDHE_ECDSA_SUITES: &[SupportedCipherSuite] = &[
-    TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
-    TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
-    TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
+/// A list of the default key exchange groups supported by this provider.
+///
+/// This does not contain MLKEM768; by default MLKEM768 is only offered
+/// in hybrid with X25519.
+pub static DEFAULT_KX_GROUPS: &[&dyn SupportedKxGroup] = &[
+    #[cfg(feature = "ml-kem")]
+    kx_group::X25519MLKEM768,
+    kx_group::SECP384R1,
+    kx_group::X25519,
+    kx_group::SECP256R1,
 ];
 
-#[cfg(feature = "tls12")]
-pub const TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256: SupportedCipherSuite =
-    SupportedCipherSuite::Tls12(&rustls::Tls12CipherSuite {
-        common: CipherSuiteCommon {
-            suite: CipherSuite::TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
-            hash_provider: hash::SHA256,
-            confidentiality_limit: u64::MAX,
-        },
-        kx: rustls::crypto::KeyExchangeAlgorithm::ECDHE,
-        sign: &TLS12_RSA_SCHEMES,
-        aead_alg: &aead::gcm::Tls12Aes128Gcm,
-        prf_provider: &rustls::crypto::tls12::PrfUsingHmac(hmac::SHA256),
-    });
-
-#[cfg(feature = "tls12")]
-pub const TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384: SupportedCipherSuite =
-    SupportedCipherSuite::Tls12(&rustls::Tls12CipherSuite {
-        common: CipherSuiteCommon {
-            suite: CipherSuite::TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
-            hash_provider: hash::SHA384,
-            confidentiality_limit: u64::MAX,
-        },
-        kx: rustls::crypto::KeyExchangeAlgorithm::ECDHE,
-        sign: &TLS12_RSA_SCHEMES,
-        prf_provider: &rustls::crypto::tls12::PrfUsingHmac(hmac::SHA384),
-        aead_alg: &aead::gcm::Tls12Aes256Gcm,
-    });
-
-#[cfg(feature = "tls12")]
-pub const TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256: SupportedCipherSuite =
-    SupportedCipherSuite::Tls12(&rustls::Tls12CipherSuite {
-        common: CipherSuiteCommon {
-            suite: CipherSuite::TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
-            hash_provider: hash::SHA256,
-            confidentiality_limit: u64::MAX,
-        },
-        kx: rustls::crypto::KeyExchangeAlgorithm::ECDHE,
-        sign: &TLS12_RSA_SCHEMES,
-        prf_provider: &rustls::crypto::tls12::PrfUsingHmac(hmac::SHA256),
-        aead_alg: &aead::chacha20::Chacha20Poly1305,
-    });
-
-#[cfg(feature = "tls12")]
-const TLS_ECDHE_RSA_SUITES: &[SupportedCipherSuite] = &[
-    TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
-    TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
-    TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
+/// A list of all the key exchange groups supported by this provider.
+pub static ALL_KX_GROUPS: &[&dyn SupportedKxGroup] = &[
+    #[cfg(feature = "ml-kem")]
+    kx_group::X25519MLKEM768,
+    #[cfg(feature = "ml-kem")]
+    kx_group::SECP256R1MLKEM768,
+    kx_group::SECP384R1,
+    kx_group::X25519,
+    kx_group::SECP256R1,
+    #[cfg(feature = "ml-kem")]
+    kx_group::MLKEM768,
+    #[cfg(feature = "ml-kem")]
+    kx_group::MLKEM1024,
 ];
 
-#[cfg(feature = "tls12")]
-const TLS12_SUITES: &[SupportedCipherSuite] = misc::const_concat_slices!(
-    SupportedCipherSuite,
-    TLS_ECDHE_ECDSA_SUITES,
-    TLS_ECDHE_RSA_SUITES
-);
-
-#[cfg(not(feature = "tls12"))]
-const TLS12_SUITES: &[SupportedCipherSuite] = &[];
-
-pub const TLS13_AES_128_GCM_SHA256: SupportedCipherSuite =
-    SupportedCipherSuite::Tls13(&Tls13CipherSuite {
-        common: CipherSuiteCommon {
-            suite: CipherSuite::TLS13_AES_128_GCM_SHA256,
-            hash_provider: hash::SHA256,
-            confidentiality_limit: u64::MAX,
-        },
-        hkdf_provider: &rustls::crypto::tls13::HkdfUsingHmac(hmac::SHA256),
-        aead_alg: &aead::gcm::Tls13Aes128Gcm,
-        quic: None,
-    });
-
-pub const TLS13_AES_256_GCM_SHA384: SupportedCipherSuite =
-    SupportedCipherSuite::Tls13(&Tls13CipherSuite {
-        common: CipherSuiteCommon {
-            suite: CipherSuite::TLS13_AES_256_GCM_SHA384,
-            hash_provider: hash::SHA384,
-            confidentiality_limit: u64::MAX,
-        },
-        hkdf_provider: &rustls::crypto::tls13::HkdfUsingHmac(hmac::SHA384),
-        aead_alg: &aead::gcm::Tls13Aes256Gcm,
-        quic: None,
-    });
-
-const TLS13_AES_SUITES: &[SupportedCipherSuite] =
-    &[TLS13_AES_128_GCM_SHA256, TLS13_AES_256_GCM_SHA384];
-
-pub const TLS13_CHACHA20_POLY1305_SHA256: SupportedCipherSuite =
-    SupportedCipherSuite::Tls13(&Tls13CipherSuite {
-        common: CipherSuiteCommon {
-            suite: CipherSuite::TLS13_CHACHA20_POLY1305_SHA256,
-            hash_provider: hash::SHA256,
-            confidentiality_limit: u64::MAX,
-        },
-        hkdf_provider: &rustls::crypto::tls13::HkdfUsingHmac(hmac::SHA256),
-        aead_alg: &aead::chacha20::Chacha20Poly1305,
-        quic: None,
-    });
-
-const TLS13_SUITES: &[SupportedCipherSuite] = misc::const_concat_slices!(
-    SupportedCipherSuite,
-    TLS13_AES_SUITES,
-    &[TLS13_CHACHA20_POLY1305_SHA256]
-);
-
-static ALL_CIPHER_SUITES: &[SupportedCipherSuite] = misc::const_concat_slices!(
-    SupportedCipherSuite,
-    if cfg!(feature = "tls12") {
-        TLS12_SUITES
-    } else {
-        &[]
-    },
-    TLS13_SUITES,
-);
-
-mod aead;
+#[cfg(feature = "ml-dsa")]
+pub mod composite;
 mod hash;
 mod hmac;
+/// Hybrid public key encryption (HPKE).
+pub mod hpke;
 mod kx;
-mod misc;
+#[cfg(feature = "ml-kem")]
+mod pq;
 pub mod quic;
 pub mod sign;
-mod verify;
+#[cfg(feature = "std")]
+pub(crate) mod ticketer;
+#[cfg(feature = "tls12")]
+pub(crate) mod tls12;
+pub(crate) mod tls13;
+/// The signature verification algorithms rustls-webpki has for aws-lc-rs.
+pub mod verify;
+
+#[cfg(feature = "std")]
+pub use ticketer::Ticketer;
+
+/// Are we in FIPS mode?
+// The RustCrypto crates have no FIPS mode.
+pub(crate) fn fips() -> bool {
+    false
+}
+
+// `OtherError` has a field only where rustls has `std`, and this crate cannot tell whether it does.
+pub(crate) fn unspecified_err(_e: ()) -> Error {
+    Error::General("unspecified error".into())
+}
