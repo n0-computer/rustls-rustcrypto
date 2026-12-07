@@ -46,6 +46,7 @@ use rustls::crypto::{
 };
 use rustls::sign::SigningKey;
 use rustls::{Error, SupportedCipherSuite};
+use zeroize::Zeroizing;
 
 use crate::verify::SUPPORTED_SIG_ALGS;
 
@@ -86,7 +87,7 @@ impl KeyProvider for RustCrypto {
         &self,
         key_der: PrivateKeyDer<'static>,
     ) -> Result<Arc<dyn SigningKey>, Error> {
-        sign::any_supported_type(&key_der)
+        sign::any_supported_type(&Zeroizing::new(key_der))
     }
 
     fn fips(&self) -> bool {
