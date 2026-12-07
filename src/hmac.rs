@@ -3,10 +3,11 @@ use alloc::boxed::Box;
 use digest::Digest;
 use hmac::{KeyInit, Mac};
 use rustls::crypto;
-use sha2::{Sha256, Sha384};
+use sha2::{Sha256, Sha384, Sha512};
 
 pub(crate) static HMAC_SHA256: Hmac = Hmac(Algorithm::Sha256);
 pub(crate) static HMAC_SHA384: Hmac = Hmac(Algorithm::Sha384);
+pub(crate) static HMAC_SHA512: Hmac = Hmac(Algorithm::Sha512);
 
 pub(crate) struct Hmac(Algorithm);
 
@@ -29,6 +30,7 @@ impl crypto::hmac::Hmac for Hmac {
 enum Algorithm {
     Sha256,
     Sha384,
+    Sha512,
 }
 
 impl Algorithm {
@@ -36,6 +38,7 @@ impl Algorithm {
         match self {
             Self::Sha256 => <Sha256 as Digest>::output_size(),
             Self::Sha384 => <Sha384 as Digest>::output_size(),
+            Self::Sha512 => <Sha512 as Digest>::output_size(),
         }
     }
 }
@@ -43,6 +46,7 @@ impl Algorithm {
 enum Key {
     Sha256(hmac::Hmac<Sha256>),
     Sha384(hmac::Hmac<Sha384>),
+    Sha512(hmac::Hmac<Sha512>),
 }
 
 impl Key {
@@ -50,6 +54,7 @@ impl Key {
         match algorithm {
             Algorithm::Sha256 => Self::Sha256(new_mac(key)),
             Algorithm::Sha384 => Self::Sha384(new_mac(key)),
+            Algorithm::Sha512 => Self::Sha512(new_mac(key)),
         }
     }
 }
@@ -59,6 +64,7 @@ impl crypto::hmac::Key for Key {
         match self {
             Self::Sha256(key) => sign_concat(key, first, middle, last),
             Self::Sha384(key) => sign_concat(key, first, middle, last),
+            Self::Sha512(key) => sign_concat(key, first, middle, last),
         }
     }
 
@@ -66,6 +72,7 @@ impl crypto::hmac::Key for Key {
         match self {
             Self::Sha256(_) => Algorithm::Sha256.output_len(),
             Self::Sha384(_) => Algorithm::Sha384.output_len(),
+            Self::Sha512(_) => Algorithm::Sha512.output_len(),
         }
     }
 }
