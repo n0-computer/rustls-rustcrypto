@@ -270,6 +270,8 @@ mod aead;
 mod hash;
 mod hmac;
 mod kx;
+#[cfg(feature = "ml-kem")]
+pub use kx::X25519MLKEM768;
 mod misc;
 #[cfg(feature = "chacha20poly1305")]
 pub mod quic;

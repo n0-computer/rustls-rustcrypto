@@ -9,6 +9,11 @@ use getrandom::rand_core::UnwrapErr;
 use paste::paste;
 use rustls::crypto;
 
+#[cfg(feature = "ml-kem")]
+mod x25519mlkem768;
+#[cfg(feature = "ml-kem")]
+pub use x25519mlkem768::X25519MLKEM768;
+
 #[derive(Debug)]
 pub struct X25519;
 
@@ -35,11 +40,12 @@ impl crypto::ActiveKeyExchange for X25519KeyExchange {
         let peer_array: [u8; 32] = peer
             .try_into()
             .map_err(|_| rustls::Error::from(rustls::PeerMisbehaved::InvalidKeyShare))?;
-        Ok(self
-            .priv_key
-            .diffie_hellman(&peer_array.into())
-            .as_ref()
-            .into())
+        let secret = self.priv_key.diffie_hellman(&peer_array.into());
+        // A small-order peer share makes the secret all zeros (RFC 7748 section 6.1).
+        if !secret.was_contributory() {
+            return Err(rustls::PeerMisbehaved::InvalidKeyShare.into());
+        }
+        Ok(secret.as_ref().into())
     }
 
     fn pub_key(&self) -> &[u8] {
@@ -115,9 +121,38 @@ impl_kx! {SecP256R1, rustls::NamedGroup::secp256r1, p256::ecdh::EphemeralSecret,
 impl_kx! {SecP384R1, rustls::NamedGroup::secp384r1, p384::ecdh::EphemeralSecret, p384::PublicKey}
 
 pub const ALL_KX_GROUPS: &[&dyn SupportedKxGroup] = &[
+    #[cfg(feature = "ml-kem")]
+    &X25519MLKEM768,
     &X25519,
     #[cfg(feature = "p256")]
     &SecP256R1,
     #[cfg(feature = "p384")]
     &SecP384R1,
 ];
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crypto::SupportedKxGroup;
+
+    #[test]
+    fn x25519_rejects_small_order_peer_shares() {
+        let mut one = [0u8; 32];
+        one[0] = 1;
+        for share in [[0u8; 32], one] {
+            assert_eq!(
+                X25519.start().unwrap().complete(&share).err(),
+                Some(rustls::PeerMisbehaved::InvalidKeyShare.into())
+            );
+        }
+    }
+
+    #[test]
+    fn x25519_both_sides_derive_the_same_secret() {
+        let client = X25519.start().unwrap();
+        let server = X25519.start_and_complete(client.pub_key()).unwrap();
+        let secret = client.complete(&server.pub_key).unwrap();
+        assert_eq!(secret.secret_bytes(), server.secret.secret_bytes());
+    }
+}
