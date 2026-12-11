@@ -27,6 +27,7 @@ ecdsa = { version = "0.17", default-features = false, features = ["alloc"], opti
 ed25519-dalek = { version = "3", default-features = false, features = ["pkcs8"] }
 getrandom = { version = "0.4", default-features = false, features = ["sys_rng"] }
 hmac = { version = "0.13", default-features = false }
+ml-kem = { version = "0.3", default-features = false, optional = true }
 p256 = { version = "0.14", default-features = false, features = ["pem", "ecdsa", "ecdh"], optional = true }
 p384 = { version = "0.14", default-features = false, features = ["pem", "ecdsa", "ecdh"], optional = true }
 paste = { version = "1", default-features = false }
@@ -47,6 +48,7 @@ chacha20poly1305 = ["dep:chacha20poly1305"]
 p256 = ["dep:p256", "dep:ecdsa", "dep:sec1"]
 p384 = ["dep:p384", "dep:ecdsa", "dep:sec1"]
 rsa = ["dep:rsa"]
+ml-kem = ["dep:ml-kem"]
 
 # Only enable feature in upstream if there is an overall effect e.g. aead/alloc in-place
 # zeroize is another typical that can be turned off
@@ -54,5 +56,5 @@ rsa = ["dep:rsa"]
 # TODO: go through all of these that what gets exposed re: std error type
 std = ["alloc", "pki-types/std", "rustls/std"]
 # TODO: go through all of these to ensure to_vec etc. impls are exposed
-alloc = ["pki-types/alloc", "aead/alloc", "ed25519-dalek/alloc"]
-zeroize = ["ed25519-dalek/zeroize", "x25519-dalek/zeroize"]
+alloc = ["pki-types/alloc", "aead/alloc", "ed25519-dalek/alloc", "ml-kem?/alloc"]
+zeroize = ["ed25519-dalek/zeroize", "x25519-dalek/zeroize", "ml-kem?/zeroize"]

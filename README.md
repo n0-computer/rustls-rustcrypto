@@ -27,6 +27,13 @@ Note that RustCrypto performance is generally inferior than ring, but in exchang
 - TLS13_AES_256_GCM_SHA384
 - TLS13_CHACHA20_POLY1305_SHA256
 
+## Supported Key Exchange Groups
+
+- X25519
+- secp256r1 (`p256` feature)
+- secp384r1 (`p384` feature)
+- X25519MLKEM768 (`ml-kem` feature, TLS 1.3 only)
+
 ## License
 
 Licensed under either of:

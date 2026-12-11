@@ -9,6 +9,11 @@ use getrandom::rand_core::UnwrapErr;
 use paste::paste;
 use rustls::crypto;
 
+#[cfg(feature = "ml-kem")]
+mod hybrid;
+#[cfg(feature = "ml-kem")]
+pub use hybrid::X25519MLKEM768;
+
 #[derive(Debug)]
 pub struct X25519;
 
@@ -35,11 +40,12 @@ impl crypto::ActiveKeyExchange for X25519KeyExchange {
         let peer_array: [u8; 32] = peer
             .try_into()
             .map_err(|_| rustls::Error::from(rustls::PeerMisbehaved::InvalidKeyShare))?;
-        Ok(self
-            .priv_key
-            .diffie_hellman(&peer_array.into())
-            .as_ref()
-            .into())
+        let shared = self.priv_key.diffie_hellman(&peer_array.into());
+        // RFC 8446 7.4.2: an all-zero X25519 output must be rejected.
+        if !shared.was_contributory() {
+            return Err(rustls::PeerMisbehaved::InvalidKeyShare.into());
+        }
+        Ok(shared.as_ref().into())
     }
 
     fn pub_key(&self) -> &[u8] {
@@ -115,6 +121,8 @@ impl_kx! {SecP256R1, rustls::NamedGroup::secp256r1, p256::ecdh::EphemeralSecret,
 impl_kx! {SecP384R1, rustls::NamedGroup::secp384r1, p384::ecdh::EphemeralSecret, p384::PublicKey}
 
 pub const ALL_KX_GROUPS: &[&dyn SupportedKxGroup] = &[
+    #[cfg(feature = "ml-kem")]
+    X25519MLKEM768,
     &X25519,
     #[cfg(feature = "p256")]
     &SecP256R1,
